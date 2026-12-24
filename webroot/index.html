@@ -44,6 +44,12 @@ svg{width:100%;height:60px;margin-top:8px}polyline{fill:none;stroke:var(--accent
  <div><div class="muted">Temp / Voltage</div><div class="value" id="tempVolt">–</div></div></div>
  <div class="muted" id="notice"></div></section>
 
+<section class="card"><div class="title">Battery health</div><div class="grid" style="margin-top:12px">
+ <div><div class="muted">Health</div><div class="value" id="health">–</div><div class="muted" id="healthCalc"></div></div>
+ <div><div class="muted">Cycle count</div><div class="value" id="cycles">–</div></div>
+ <div><div class="muted">Full charge capacity</div><div class="value" id="fullCapacity">–</div></div>
+ <div><div class="muted">Design capacity</div><div class="value" id="designCapacity">–</div></div></div></section>
+
 <section class="card row"><div><div class="title">Bypass charging</div><div class="muted">Needs a wired charger</div></div>
  <input type="checkbox" class="switch" id="bypassSwitch"></section>
 
@@ -75,6 +81,7 @@ svg{width:100%;height:60px;margin-top:8px}polyline{fill:none;stroke:var(--accent
 // ---- Constants -------------------------------------------------------------
 const CONFIG_FILE = '/data/adb/coloros_autobypass.conf';
 const BATTERY_DIR = '/sys/class/power_supply/battery';
+const OPLUS_DIR = '/sys/class/oplus_chg/battery';   // ColorOS battery nodes
 const LIVE_INTERVAL_MS = 5000;
 const MAX_LIVE_POINTS = 40;
 const SLIDER_STOPS = {min: 20, max: 80, step: 20};
@@ -104,12 +111,23 @@ const toInteger = (text, min, max) => {
   const n = Number(text);
   return Number.isInteger(n) && n >= min && n <= max ? n : null;
 };
+// Capacity nodes report mAh or µAh depending on the phone
+const toMilliampHours = (value) => {
+  const n = parseFloat(value);
+  return n > 0 ? Math.round(n > 100000 ? n / 1000 : n) : 0;
+};
 const nearestSliderStop = (percent) =>
   Math.min(SLIDER_STOPS.max, Math.max(SLIDER_STOPS.min, Math.round(percent / SLIDER_STOPS.step) * SLIDER_STOPS.step));
 
 // ---- Reading and showing the status ---------------------------------------
 async function loadDeviceStatus() {
   const output = await runRootCommand(
+    // first(): prints the first readable value among the given files
+    'first(){ for p in "$@";do v=$(cat $p 2>/dev/null);[ -n "$v" ]&&{ echo "$v";return;};done;};' +
+    `echo "cycles=$(first ${OPLUS_DIR}/battery_cc ${BATTERY_DIR}/cycle_count /sys/class/power_supply/bms/cycle_count)";` +
+    `echo "healthReported=$(first ${OPLUS_DIR}/battery_soh ${BATTERY_DIR}/battery_soh)";` +
+    `echo "fullCapacity=$(first ${OPLUS_DIR}/battery_fcc ${BATTERY_DIR}/charge_full)";` +
+    `echo "designCapacity=$(first ${OPLUS_DIR}/design_capacity ${BATTERY_DIR}/charge_full_design)";` +
     `for f in capacity temp voltage_now;do echo "$f=$(cat ${BATTERY_DIR}/$f 2>/dev/null)";done;` +
     `echo "bypass=$(settings get system bypass_charge_state)";echo "threshold=$(settings get system bypass_charge_value)";` +
     `echo "wired=$(dumpsys battery|grep -cE '(AC|USB) powered: true')";` +
@@ -119,6 +137,21 @@ async function loadDeviceStatus() {
     const i = l.indexOf('='); return [l.slice(0, i), l.slice(i + 1).trim()];
   }));
   renderDashboard();
+}
+
+function renderBatteryHealth() {
+  const full = toMilliampHours(device.fullCapacity);
+  const design = toMilliampHours(device.designCapacity);
+  const calculated = full && design ? full / design * 100 : 0;
+  const reported = parseFloat(device.healthReported);
+  const hasReported = reported > 0 && reported <= 100;
+  const health = hasReported ? reported : calculated;
+
+  ui.health.textContent = health ? health.toFixed(1) + '%' : '–';
+  ui.healthCalc.textContent = hasReported && calculated ? `Calculated ${calculated.toFixed(1)}%` : '';
+  ui.cycles.textContent = device.cycles || '–';
+  ui.fullCapacity.textContent = full ? full + ' mAh' : '–';
+  ui.designCapacity.textContent = design ? design + ' mAh' : '–';
 }
 
 function renderDashboard() {
@@ -133,6 +166,7 @@ function renderDashboard() {
   ui.tempVolt.textContent = (device.temp ? (device.temp / 10).toFixed(1) + '°C' : '–') + ' / ' +
                             (device.voltage_now ? Math.round(device.voltage_now / 1000) + ' mV' : '–');
   ui.notice.textContent = wired ? '' : 'No wired charger: bypass can’t be switched';
+  renderBatteryHealth();
 
   ui.bypassSwitch.checked = bypassOn;
   ui.bypassSwitch.disabled = !wired || !/^[01]$/.test(device.bypass);

@@ -14,7 +14,7 @@ This module is created because ColorOS only supports auto bypass charging when p
 - ColorOS turns bypass off again by itself on unplug or when it reaches your charge limit.
 
 ## WebUI
-Open the module's WebUI from KernelSU (or WebUI X on Magisk). It shows the battery and bypass state as soon as it opens, lets you switch bypass, and sets the threshold with a slider (20, 40, 60 or 80). Live battery current is off by default, reads every 5 seconds, and only runs while the page is open.
+Open the module's WebUI from KernelSU (or WebUI X on Magisk). It shows the battery and bypass state, plus battery health, cycle count and capacity, as soon as it opens, lets you switch bypass, and sets the threshold with a slider (20, 40, 60 or 80). Live battery current is off by default, reads every 5 seconds, and only runs while the page is open.
 
 The menu (top right) has **Advanced options**. Turning it on, after accepting the terms, replaces the slider with a field where you can type any threshold from 1 to 100. More advanced options will be added there. The WebUI is only static files, so it uses nothing when it is not open.
 

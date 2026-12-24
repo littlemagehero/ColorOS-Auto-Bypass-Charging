@@ -24,5 +24,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          PRE=""
+          case "$GITHUB_REF_NAME" in v0.*) PRE="--prerelease" ;; esac
           gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP/ColorOS_Auto_Bypass_Charging_${GITHUB_REF_NAME}.zip" "$RUNNER_TEMP/update.json" \
-            --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md"
+            --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md" $PRE
